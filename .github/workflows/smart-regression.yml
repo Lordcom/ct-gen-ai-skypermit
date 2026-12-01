@@ -96,7 +96,10 @@ jobs:
               --allowedTools "Read" "Grep" "Glob" "Skill" "Edit(docs/*.design.json)" \
               --disallowedTools "Bash" "WebFetch" "WebSearch" \
               > recommendations.md 2> rec-error.txt; then
-            echo "Рекомендації готові"
+            # відрізати можливий вступ моделі до першого розділу
+            if grep -qE '^(####|Рекомендацій немає)' recommendations.md; then
+              sed -i -n '/^\(####\|Рекомендацій немає\)/,$p' recommendations.md
+            fi
           else
             { echo "LLM не відповіла."; echo '```'; tail -20 rec-error.txt; echo '```'; } > recommendations.md
           fi

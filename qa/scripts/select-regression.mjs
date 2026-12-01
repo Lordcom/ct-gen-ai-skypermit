@@ -106,6 +106,18 @@ function testCases(folderName, { withRequests = false } = {}) {
 
 if (catalogPath) {
   const cat = ['# Існуючі тести Postman-колекції', '']
+  // Collection/folder-level scripts generate shared test data (e.g. the flight window),
+  // so the LLM needs them to judge which existing tests a change can break.
+  const sharedScripts = [
+    ...(collection?.event ?? []).map((e) => ['колекція', e]),
+    ...(collection?.item ?? []).flatMap((f) => (f.event ?? []).map((e) => [`папка «${f.name}»`, e])),
+  ].filter(([, e]) => e.listen === 'prerequest')
+  if (sharedScripts.length) {
+    cat.push('## Спільні pre-request скрипти (генерують тестові дані)', '')
+    for (const [where, e] of sharedScripts) {
+      cat.push(`${where}:`, '```js', [].concat(e.script?.exec ?? []).join('\n'), '```', '')
+    }
+  }
   for (const f of collection?.item ?? []) {
     const cases = testCases(f.name, { withRequests: true })
     if (!cases?.length) continue

@@ -1,27 +1,68 @@
 {
-  "app/api/v1/auth/login/route.ts": ["02 Auth & session"],
-  "app/api/v1/auth/logout/route.ts": ["02 Auth & session"],
-  "app/api/v1/auth/me/route.ts": ["02 Auth & session"],
-  "app/api/v1/operators/route.ts": ["03 Operators"],
-  "app/api/v1/operators/[id]/route.ts": ["03 Operators"],
-  "app/api/v1/pilots/route.ts": ["04 Pilots"],
-  "app/api/v1/pilots/[id]/route.ts": ["04 Pilots"],
-  "app/api/v1/aircraft/route.ts": ["05 Aircraft"],
-  "app/api/v1/aircraft/[id]/route.ts": ["05 Aircraft"],
-  "app/api/v1/zones/route.ts": ["06 Zones"],
-  "app/api/v1/zones/[code]/route.ts": ["06 Zones"],
-  "app/api/v1/flight-requests/route.ts": ["07 Flight requests — create, read, list"],
-  "app/api/v1/flight-requests/[id]/route.ts": ["07 Flight requests — create, read, list"],
-  "app/api/v1/flight-requests/[id]/validate/route.ts": ["08 Flight requests — validate & submit"],
-  "app/api/v1/flight-requests/[id]/submit/route.ts": ["08 Flight requests — validate & submit"],
-  "app/api/v1/flight-requests/[id]/approve/route.ts": ["09 Reviewer — approve & reject"],
-  "app/api/v1/flight-requests/[id]/reject/route.ts": ["09 Reviewer — approve & reject"],
-  "app/api/v1/flight-requests/[id]/cancel/route.ts": ["12 Flight requests — cancel"],
-  "lib/gates/pipeline.ts": ["08 Flight requests — validate & submit"],
-  "lib/gates/pilot-gate.ts": ["08 Flight requests — validate & submit"],
-  "lib/gates/aircraft-gate.ts": ["08 Flight requests — validate & submit"],
-  "lib/gates/zone-gate.ts": ["08 Flight requests — validate & submit"],
-  "lib/gates/time-window-gate.ts": ["08 Flight requests — validate & submit"],
-  "lib/state-machine.ts": ["08 Flight requests — validate & submit", "09 Reviewer — approve & reject", "12 Flight requests — cancel"],
-  "lib/auth.ts": ["02 Auth & session", "10 Reviewer — cross-operator reads", "11 Unauthenticated access", "13 Cross-operator access"]
+  "folders": {
+    "02 Auth & session": "Реєстрація оператора (валідація пароля, national_id), логін/логаут, GET /auth/me до і після виходу",
+    "03 Operators": "Оператор читає власний профіль GET /operators/{id}",
+    "04 Pilots": "Реєстрація пілота, валідація rating, список і картка пілота, статус currency (LAPSED для протермінованого сертифіката), 404 для невідомого",
+    "05 Aircraft": "Реєстрація дрона, валідація MTOM (0 г), weight band на межах 900/901/30000 г, список і картка, 404 для невідомого",
+    "06 Zones": "Довідник зон: список, зона за кодом, 404 для невідомого коду",
+    "07 Flight requests — create, read, list": "Створення DRAFT-заявки і валідація полів (zone_code, altitude, purpose ≤ 2000), невідомі зона/пілот, читання за id, фільтри списку (state, zone, діапазон дат)",
+    "08 Flight requests — validate & submit": "Gate pipeline (pilot / aircraft / zone / time-window) через /validate і /submit, переходи DRAFT → UNDER_REVIEW / REJECTED, failing_gate і rule_reference, повторний submit",
+    "09 Reviewer — approve & reject": "Рішення рев'юера: approve/reject з UNDER_REVIEW, обов'язкові X-Reviewer-Id і note, повторне рішення та рішення по DRAFT відхиляються",
+    "10 Reviewer — cross-operator reads": "Рев'юер з X-Reviewer-Id читає оператора, пілота, дрон, заявку будь-якого оператора, фільтр списку за operator і UNDER_REVIEW, /validate від рев'юера",
+    "11 Unauthenticated access": "Без сесії захищені ендпоінти повертають 401 (pilots, aircraft, flight-requests, validate/submit/cancel, operators), публічні зони доступні",
+    "12 Flight requests — cancel": "Скасування DRAFT і UNDER_REVIEW, скасування APPROVED, повторне скасування, невідома заявка → 404",
+    "13 Cross-operator access": "Оператор B не бачить і не змінює дані оператора A (operator, pilot, aircraft, request, validate/submit/cancel, фільтр списку)"
+  },
+
+  "files": {
+    "app/api/v1/auth/login/route.ts": { "folders": ["02 Auth & session"], "why": "POST /auth/login" },
+    "app/api/v1/auth/logout/route.ts": { "folders": ["02 Auth & session"], "why": "POST /auth/logout" },
+    "app/api/v1/auth/me/route.ts": { "folders": ["02 Auth & session"], "why": "GET /auth/me" },
+
+    "app/api/v1/operators/route.ts": { "folders": ["02 Auth & session", "13 Cross-operator access"], "why": "POST /operators — реєстрація оператора (тести 02, оператор B у 13)" },
+    "app/api/v1/operators/[id]/route.ts": { "folders": ["03 Operators", "10 Reviewer — cross-operator reads", "11 Unauthenticated access", "13 Cross-operator access"], "why": "GET /operators/{id} — свій профіль, рев'юер, без сесії, чужий оператор" },
+
+    "app/api/v1/pilots/route.ts": { "folders": ["04 Pilots", "11 Unauthenticated access", "13 Cross-operator access"], "why": "POST/GET /pilots" },
+    "app/api/v1/pilots/[id]/route.ts": { "folders": ["04 Pilots", "10 Reviewer — cross-operator reads", "13 Cross-operator access"], "why": "GET /pilots/{id} — свій, рев'юер, чужий оператор" },
+
+    "app/api/v1/aircraft/route.ts": { "folders": ["05 Aircraft", "11 Unauthenticated access"], "why": "POST/GET /aircraft" },
+    "app/api/v1/aircraft/[id]/route.ts": { "folders": ["05 Aircraft", "10 Reviewer — cross-operator reads", "13 Cross-operator access"], "why": "GET /aircraft/{id} — свій, рев'юер, чужий оператор" },
+
+    "app/api/v1/zones/route.ts": { "folders": ["06 Zones", "11 Unauthenticated access"], "why": "GET /zones (публічний)" },
+    "app/api/v1/zones/[code]/route.ts": { "folders": ["06 Zones"], "why": "GET /zones/{code}" },
+
+    "app/api/v1/flight-requests/route.ts": { "folders": ["07 Flight requests — create, read, list", "10 Reviewer — cross-operator reads", "11 Unauthenticated access", "13 Cross-operator access"], "why": "POST/GET /flight-requests — створення і фільтри списку" },
+    "app/api/v1/flight-requests/[id]/route.ts": { "folders": ["07 Flight requests — create, read, list", "10 Reviewer — cross-operator reads", "11 Unauthenticated access", "13 Cross-operator access"], "why": "GET /flight-requests/{id}" },
+    "app/api/v1/flight-requests/[id]/validate/route.ts": { "folders": ["08 Flight requests — validate & submit", "10 Reviewer — cross-operator reads", "11 Unauthenticated access", "13 Cross-operator access"], "why": "POST /validate — dry-run gate pipeline" },
+    "app/api/v1/flight-requests/[id]/submit/route.ts": { "folders": ["08 Flight requests — validate & submit", "11 Unauthenticated access", "13 Cross-operator access"], "why": "POST /submit — gates + перехід стану" },
+    "app/api/v1/flight-requests/[id]/approve/route.ts": { "folders": ["09 Reviewer — approve & reject"], "why": "POST /approve" },
+    "app/api/v1/flight-requests/[id]/reject/route.ts": { "folders": ["09 Reviewer — approve & reject"], "why": "POST /reject" },
+    "app/api/v1/flight-requests/[id]/cancel/route.ts": { "folders": ["12 Flight requests — cancel", "11 Unauthenticated access", "13 Cross-operator access"], "why": "POST /cancel" },
+
+    "lib/gates/pipeline.ts": { "folders": ["08 Flight requests — validate & submit"], "why": "порядок і запуск усіх gates у /validate і /submit" },
+    "lib/gates/pilot-gate.ts": { "folders": ["08 Flight requests — validate & submit"], "why": "pilot gate: статус, rating, currency пілота" },
+    "lib/gates/aircraft-gate.ts": { "folders": ["08 Flight requests — validate & submit"], "why": "aircraft gate: статус і weight band дрона" },
+    "lib/gates/zone-gate.ts": { "folders": ["08 Flight requests — validate & submit"], "why": "zone gate: клас зони і рівень авторизації оператора" },
+    "lib/gates/time-window-gate.ts": { "folders": ["08 Flight requests — validate & submit"], "why": "time-window gate: lead time, тривалість, curfew, перетини" },
+    "lib/gates/types.ts": { "folders": ["08 Flight requests — validate & submit"], "why": "формат GateFailure (failing_gate, rule_reference) у відповіді" },
+    "lib/curfew.ts": { "folders": ["08 Flight requests — validate & submit"], "why": "комендантська година, викликається з time-window gate" },
+    "lib/gate-context.ts": { "folders": ["07 Flight requests — create, read, list", "08 Flight requests — validate & submit"], "why": "завантаження operator/pilot/aircraft/zone — 'unknown zone/pilot' при створенні і контекст для gates" },
+    "lib/derived.ts": { "folders": ["04 Pilots", "05 Aircraft", "08 Flight requests — validate & submit"], "why": "currency пілота і weight band дрона — віддаються в API і використовуються в gates" },
+
+    "lib/state-machine.ts": { "folders": ["08 Flight requests — validate & submit", "09 Reviewer — approve & reject", "12 Flight requests — cancel"], "why": "дозволені переходи стану і дедлайн скасування" },
+    "lib/flight-requests.ts": { "folders": ["07 Flight requests — create, read, list", "08 Flight requests — validate & submit", "09 Reviewer — approve & reject", "12 Flight requests — cancel"], "why": "fetchFlightRequestById — використовують усі /flight-requests/{id}/* роути" },
+
+    "lib/auth.ts": { "folders": ["02 Auth & session", "10 Reviewer — cross-operator reads", "11 Unauthenticated access", "13 Cross-operator access"], "why": "сесія оператора і X-Reviewer-Id — основа всіх перевірок доступу" },
+    "lib/supabase-server.ts": { "folders": ["02 Auth & session", "11 Unauthenticated access"], "why": "серверний клієнт Supabase з cookie-сесією" },
+
+    "lib/http.ts": { "folders": "*", "why": "формат усіх відповідей і кодів помилок API" },
+    "lib/validation.ts": { "folders": "*", "why": "спільна валідація полів запитів" },
+    "lib/types.ts": { "folders": "*", "why": "спільні типи і enum-и (стани, класи зон, рейтинги)" },
+    "lib/supabase-admin.ts": { "folders": "*", "why": "клієнт БД для всіх роутів" },
+    "supabase/migrations/**": { "folders": "*", "why": "зміна схеми БД" }
+  },
+
+  "watch": ["app/api/**", "lib/**", "supabase/migrations/**"],
+
+  "ignore": ["lib/client/**", "lib/supabase.ts", "app/api/items/route.ts"]
 }

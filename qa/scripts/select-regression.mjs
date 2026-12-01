@@ -1,10 +1,120 @@
-import { readFileSync } from 'node:fs'
+// Picks Postman folders to run for the files changed in a PR.
+//
+//   node qa/scripts/select-regression.mjs [--collection collection.json] [--md by-script.md] < changed.txt > by-script.txt
+//
+// stdout   — folder names only, one per line (consumed by the Postman CLI step).
+// --md     — markdown summary for the PR comment: what each folder checks, which
+//            changed files selected it and why, the test cases inside it, and
+//            changed files that the map does not cover.
+// --collection — Postman collection JSON (API response or plain export); used to
+//            list the test cases of every selected folder. Optional.
+import { readFileSync, writeFileSync, existsSync } from 'node:fs'
+
+const args = process.argv.slice(2)
+const arg = (name) => {
+  const i = args.indexOf(name)
+  return i === -1 ? undefined : args[i + 1]
+}
 
 const map = JSON.parse(readFileSync('qa/regression-map.json', 'utf8'))
-const changed = readFileSync(0, 'utf8').split('\n').filter(Boolean)
+const changed = readFileSync(0, 'utf8').split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+const allFolders = Object.keys(map.folders)
 
-const folders = new Set()
+// ---- glob matching: `**` = any path, `*` = any chars except `/` ----
+const globToRegex = (glob) =>
+  new RegExp(
+    '^' +
+      glob
+        .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+        .replace(/\*\*/g, '\u0000')
+        .replace(/\*/g, '[^/]*')
+        .replace(/\u0000/g, '.*') +
+      '$',
+  )
+const matches = (file, pattern) => file === pattern || globToRegex(pattern).test(file)
+const matchesAny = (file, patterns = []) => patterns.some((p) => matches(file, p))
+
+// ---- select folders ----
+const selected = new Map() // folder -> [{ file, why }]
+const unmapped = []
+
 for (const file of changed) {
-  for (const folder of map[file] ?? []) folders.add(folder)
+  const entries = Object.entries(map.files).filter(([pattern]) => matches(file, pattern))
+  if (entries.length === 0) {
+    if (matchesAny(file, map.watch) && !matchesAny(file, map.ignore)) unmapped.push(file)
+    continue
+  }
+  for (const [, { folders, why }] of entries) {
+    for (const folder of folders === '*' ? allFolders : folders) {
+      if (!selected.has(folder)) selected.set(folder, [])
+      selected.get(folder).push({ file, why })
+    }
+  }
 }
-console.log([...folders].join('\n'))
+
+// folders are numbered, so alphabetical = collection order
+const ordered = [...selected.keys()].sort((a, b) => a.localeCompare(b))
+if (ordered.length) console.log(ordered.join('\n'))
+
+// ---- markdown summary ----
+const mdPath = arg('--md')
+if (!mdPath) process.exit(0)
+
+const collectionPath = arg('--collection')
+let collection
+if (collectionPath && existsSync(collectionPath)) {
+  const raw = JSON.parse(readFileSync(collectionPath, 'utf8'))
+  collection = raw.collection ?? raw
+}
+
+const descText = (d) => (typeof d === 'string' ? d : d?.content ?? '').trim()
+const flatten = (items = []) => items.flatMap((i) => (i.item ? flatten(i.item) : [i]))
+const assertions = (req) =>
+  (req.event ?? [])
+    .filter((e) => e.listen === 'test')
+    .flatMap((e) => [].concat(e.script?.exec ?? []).join('\n').match(/pm\.test\(\s*['"`]([^'"`]+)/g) ?? [])
+    .map((m) => m.replace(/^pm\.test\(\s*['"`]/, ''))
+
+// Group requests "API-OP-008.1: Create draft", "API-OP-008.1: Validate", ... into one test case.
+// Each step shows its expected status; the last step also shows its other checks.
+function testCases(folderName) {
+  const folder = collection?.item?.find((f) => f.name === folderName)
+  if (!folder) return null
+  const cases = new Map()
+  for (const req of flatten(folder.item)) {
+    const m = req.name.match(/^([A-Z]+-[A-Z]+-[\d.]+):\s*(.+)$/)
+    if (!m) continue // PRE:/SETUP: steps are not test cases
+    const [, id, step] = m
+    const checks = assertions(req)
+    const status = checks.find((c) => /^Status \d+/.test(c))?.replace('Status ', '')
+    if (!cases.has(id)) cases.set(id, [])
+    cases.get(id).push({ step, status, other: checks.filter((c) => !/^Status \d+/.test(c)) })
+  }
+  return [...cases].map(([id, steps]) => {
+    const chain = steps.map((s) => (s.status ? `${s.step} ${s.status}` : s.step)).join(' → ')
+    const last = steps.at(-1).other
+    return `${id}: ${chain}${last.length ? ` (${last.join(', ')})` : ''}`
+  })
+}
+
+const md = []
+if (ordered.length === 0) {
+  md.push('_Змінені файли не зачіпають жодну папку з мапи._')
+}
+for (const folder of ordered) {
+  const description = map.folders[folder] ?? descText(collection?.item?.find((f) => f.name === folder)?.description)
+  md.push(`<details><summary><b>${folder}</b> — ${description || 'опису немає'}</summary>`, '')
+  md.push('**Чому обрано:**')
+  for (const { file, why } of selected.get(folder)) md.push(`- \`${file}\` — ${why}`)
+  const cases = testCases(folder)
+  if (cases) {
+    md.push('', `**Тести в папці (${cases.length}):**`)
+    for (const c of cases) md.push(`- ${c}`)
+  }
+  md.push('', '</details>')
+}
+if (unmapped.length) {
+  md.push('', '⚠️ **Не замаплені файли** (немає в `qa/regression-map.json`, скрипт їх не покрив):')
+  for (const f of unmapped) md.push(`- \`${f}\``)
+}
+writeFileSync(mdPath, md.join('\n') + '\n')

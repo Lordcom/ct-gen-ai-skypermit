@@ -43,8 +43,10 @@ jobs:
 
       - name: Скрипт-мапінг
         run: |
-          node qa/scripts/select-regression.mjs < changed.txt > by-script.txt
+          node qa/scripts/select-regression.mjs --collection collection.json --md by-script.md \
+            < changed.txt > by-script.txt
           cat by-script.txt
+          echo "---"; cat by-script.md
 
       - name: LLM-селектор
         run: |
@@ -85,7 +87,7 @@ jobs:
         run: |
           {
             echo "### Smart regression"
-            echo "**Скрипт-мапінг:**"; cat by-script.txt 2>/dev/null || echo "не запускався"; echo
+            echo "**Скрипт-мапінг:**"; echo; cat by-script.md 2>/dev/null || echo "не запускався"; echo
             echo "**LLM-селектор:**"; echo '```'; cat llm.txt 2>/dev/null || echo "не запускався"; echo '```'
             echo "**Результат Postman:**"; echo '```'; tail -40 run.txt 2>/dev/null || echo "не запускався"; echo '```'
           } > comment.md

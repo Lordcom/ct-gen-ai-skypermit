@@ -93,7 +93,7 @@ allowed-tools:
 
 ## 9. Результат
 
-Запиши JSON у `qa/test-design/<ім'я файлу коду без розширення>.design.json` (наприклад, `lib/gates/time-window-gate.ts` → `qa/test-design/time-window-gate.design.json`). Структура — та сама, що у скілі `test-design` (її читає `render-coverage.mjs`):
+Запиши JSON у `qa/test-design/<ім'я файлу коду без розширення>.design.json` (наприклад, `lib/gates/time-window-gate.ts` → `qa/test-design/time-window-gate.design.json`). Структура — та сама, що у скілі `test-design` (тож за потреби HTML можна намалювати його `render-coverage.mjs` з QA-кита):
 
 ```json
 {

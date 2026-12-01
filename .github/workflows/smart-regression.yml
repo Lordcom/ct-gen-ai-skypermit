@@ -103,9 +103,6 @@ jobs:
           else
             { echo "LLM не відповіла."; echo '```'; tail -20 rec-error.txt; echo '```'; } > recommendations.md
           fi
-          for f in qa/test-design/*.design.json; do
-            [ -f "$f" ] && node .claude/skills/test-design-code/scripts/render-coverage.mjs "$f" || true
-          done
           cat recommendations.md
 
       - name: Тест-дизайн — артефакт
@@ -113,9 +110,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-design
-          path: |
-            qa/test-design/*.design.json
-            qa/test-design/*.coverage.html
+          path: qa/test-design/*.design.json
           if-no-files-found: ignore
 
       - name: Коментар у PR
@@ -131,7 +126,7 @@ jobs:
             echo "### Рекомендації по тестах (LLM + скіл test-design-code)"
             cat recommendations.md 2>/dev/null || echo "не запускався"; echo
             if ls qa/test-design/*.design.json > /dev/null 2>&1; then
-              echo "_Тест-дизайн (JSON + HTML покриття) — артефакт \`test-design\` у [прогоні](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})._"
+              echo "_Тест-дизайн (JSON з цитатами коду і посиланнями на тести) — артефакт \`test-design\` у [прогоні](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})._"
             fi
           } > comment.md
           gh pr comment ${{ github.event.pull_request.number }} --body-file comment.md

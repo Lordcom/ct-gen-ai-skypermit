@@ -82,7 +82,7 @@ jobs:
             --env-var "baseUrl=https://skypermit.vercel.app/api/v1" "${args[@]}" | tee run.txt
 
       # Рекомендації: що змінити / додати в колекції. Тест-дизайн нових тестів — скіл
-      # .claude/skills/test-design. Промпт — qa/prompts/test-recommendations.md.
+      # .claude/skills/test-design-code (орієнтир — новий код, не спека). Промпт — qa/prompts/test-recommendations.md.
       # Запускається і тоді, коли тести Postman впали: падіння теж аналізуються.
       - name: LLM — рекомендації по тестах
         if: always() && steps.mapping.outcome == 'success'
@@ -93,7 +93,7 @@ jobs:
           command -v claude > /dev/null || npm install -g @anthropic-ai/claude-code
           if timeout 600 claude -p "$(cat qa/prompts/test-recommendations.md)" \
               --model sonnet --max-turns 30 \
-              --allowedTools "Read" "Grep" "Glob" "Skill" "Edit(docs/*.design.json)" \
+              --allowedTools "Read" "Grep" "Glob" "Skill" "Edit(qa/test-design/**)" \
               --disallowedTools "Bash" "WebFetch" "WebSearch" \
               > recommendations.md 2> rec-error.txt; then
             # відрізати можливий вступ моделі до першого розділу
@@ -103,8 +103,8 @@ jobs:
           else
             { echo "LLM не відповіла."; echo '```'; tail -20 rec-error.txt; echo '```'; } > recommendations.md
           fi
-          for f in docs/*.design.json; do
-            [ -f "$f" ] && node .claude/skills/test-design/scripts/render-coverage.mjs "$f" || true
+          for f in qa/test-design/*.design.json; do
+            [ -f "$f" ] && node .claude/skills/test-design-code/scripts/render-coverage.mjs "$f" || true
           done
           cat recommendations.md
 
@@ -114,8 +114,8 @@ jobs:
         with:
           name: test-design
           path: |
-            docs/*.design.json
-            docs/*.coverage.html
+            qa/test-design/*.design.json
+            qa/test-design/*.coverage.html
           if-no-files-found: ignore
 
       - name: Коментар у PR
@@ -128,9 +128,9 @@ jobs:
             echo "**Скрипт-мапінг:**"; echo; cat by-script.md 2>/dev/null || echo "не запускався"; echo
             echo "**LLM-селектор:**"; echo '```'; cat llm.txt 2>/dev/null || echo "не запускався"; echo '```'
             echo "**Результат Postman:**"; echo '```'; tail -40 run.txt 2>/dev/null || echo "не запускався"; echo '```'
-            echo "### Рекомендації по тестах (LLM + скіл test-design)"
+            echo "### Рекомендації по тестах (LLM + скіл test-design-code)"
             cat recommendations.md 2>/dev/null || echo "не запускався"; echo
-            if ls docs/*.design.json > /dev/null 2>&1; then
+            if ls qa/test-design/*.design.json > /dev/null 2>&1; then
               echo "_Тест-дизайн (JSON + HTML покриття) — артефакт \`test-design\` у [прогоні](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})._"
             fi
           } > comment.md

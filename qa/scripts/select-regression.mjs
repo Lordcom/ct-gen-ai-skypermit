@@ -3,6 +3,8 @@
 //   node qa/scripts/select-regression.mjs [--collection collection.json] [--md by-script.md] < changed.txt > by-script.txt
 //
 // stdout   — folder names only, one per line (consumed by the Postman CLI step).
+// --catalog — markdown catalog of ALL test cases in the collection, with method and
+//            path of every step (context for the LLM test-recommendations step).
 // --md     — markdown summary for the PR comment: what each folder checks, which
 //            changed files selected it and why, the test cases inside it, and
 //            changed files that the map does not cover.
@@ -56,9 +58,10 @@ for (const file of changed) {
 const ordered = [...selected.keys()].sort((a, b) => a.localeCompare(b))
 if (ordered.length) console.log(ordered.join('\n'))
 
-// ---- markdown summary ----
+// ---- markdown outputs ----
 const mdPath = arg('--md')
-if (!mdPath) process.exit(0)
+const catalogPath = arg('--catalog')
+if (!mdPath && !catalogPath) process.exit(0)
 
 const collectionPath = arg('--collection')
 let collection
@@ -77,7 +80,8 @@ const assertions = (req) =>
 
 // Group requests "API-OP-008.1: Create draft", "API-OP-008.1: Validate", ... into one test case.
 // Each step shows its expected status; the last step also shows its other checks.
-function testCases(folderName) {
+// withRequests adds "[METHOD /path]" to every step.
+function testCases(folderName, { withRequests = false } = {}) {
   const folder = collection?.item?.find((f) => f.name === folderName)
   if (!folder) return null
   const cases = new Map()
@@ -87,8 +91,11 @@ function testCases(folderName) {
     const [, id, step] = m
     const checks = assertions(req)
     const status = checks.find((c) => /^Status \d+/.test(c))?.replace('Status ', '')
+    const url = req.request?.url
+    const path = (typeof url === 'string' ? url : url?.raw ?? '').replace(/^\{\{baseUrl\}\}/, '')
+    const label = withRequests && req.request ? `${step} [${req.request.method} ${path}]` : step
     if (!cases.has(id)) cases.set(id, [])
-    cases.get(id).push({ step, status, other: checks.filter((c) => !/^Status \d+/.test(c)) })
+    cases.get(id).push({ step: label, status, other: checks.filter((c) => !/^Status \d+/.test(c)) })
   }
   return [...cases].map(([id, steps]) => {
     const chain = steps.map((s) => (s.status ? `${s.step} ${s.status}` : s.step)).join(' → ')
@@ -96,6 +103,20 @@ function testCases(folderName) {
     return `${id}: ${chain}${last.length ? ` (${last.join(', ')})` : ''}`
   })
 }
+
+if (catalogPath) {
+  const cat = ['# Існуючі тести Postman-колекції', '']
+  for (const f of collection?.item ?? []) {
+    const cases = testCases(f.name, { withRequests: true })
+    if (!cases?.length) continue
+    cat.push(`## ${f.name}`, map.folders[f.name] ?? descText(f.description), '')
+    for (const c of cases) cat.push(`- ${c}`)
+    cat.push('')
+  }
+  if (!collection) cat.push('_Колекцію не передано (--collection)._')
+  writeFileSync(catalogPath, cat.join('\n'))
+}
+if (!mdPath) process.exit(0)
 
 const md = []
 if (ordered.length === 0) {

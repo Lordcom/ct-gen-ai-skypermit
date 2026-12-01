@@ -14,7 +14,7 @@ defaults:
 jobs:
   regression:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     env:
       POSTMAN_API_KEY: ${{ secrets.POSTMAN_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -42,9 +42,10 @@ jobs:
           echo "Папки:"; cat folders.txt
 
       - name: Скрипт-мапінг
+        id: mapping
         run: |
           node qa/scripts/select-regression.mjs --collection collection.json --md by-script.md \
-            < changed.txt > by-script.txt
+            --catalog tests-catalog.md < changed.txt > by-script.txt
           cat by-script.txt
           echo "---"; cat by-script.md
 
@@ -80,6 +81,40 @@ jobs:
           postman collection run ${{ vars.COLLECTION_UID }} -e ${{ vars.ENVIRONMENT_UID }} \
             --env-var "baseUrl=https://skypermit.vercel.app/api/v1" "${args[@]}" | tee run.txt
 
+      # Рекомендації: що змінити / додати в колекції. Тест-дизайн нових тестів — скіл
+      # .claude/skills/test-design. Промпт — qa/prompts/test-recommendations.md.
+      # Запускається і тоді, коли тести Postman впали: падіння теж аналізуються.
+      - name: LLM — рекомендації по тестах
+        if: always() && steps.mapping.outcome == 'success'
+        timeout-minutes: 12
+        env:
+          POSTMAN_API_KEY: ""  # цьому кроку ключ не потрібен — не віддаємо його LLM
+        run: |
+          command -v claude > /dev/null || npm install -g @anthropic-ai/claude-code
+          if timeout 600 claude -p "$(cat qa/prompts/test-recommendations.md)" \
+              --model sonnet --max-turns 30 \
+              --allowedTools "Read" "Grep" "Glob" "Skill" "Edit(docs/*.design.json)" \
+              --disallowedTools "Bash" "WebFetch" "WebSearch" \
+              > recommendations.md 2> rec-error.txt; then
+            echo "Рекомендації готові"
+          else
+            { echo "LLM не відповіла."; echo '```'; tail -20 rec-error.txt; echo '```'; } > recommendations.md
+          fi
+          for f in docs/*.design.json; do
+            [ -f "$f" ] && node .claude/skills/test-design/scripts/render-coverage.mjs "$f" || true
+          done
+          cat recommendations.md
+
+      - name: Тест-дизайн — артефакт
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-design
+          path: |
+            docs/*.design.json
+            docs/*.coverage.html
+          if-no-files-found: ignore
+
       - name: Коментар у PR
         if: always()
         env:
@@ -90,5 +125,10 @@ jobs:
             echo "**Скрипт-мапінг:**"; echo; cat by-script.md 2>/dev/null || echo "не запускався"; echo
             echo "**LLM-селектор:**"; echo '```'; cat llm.txt 2>/dev/null || echo "не запускався"; echo '```'
             echo "**Результат Postman:**"; echo '```'; tail -40 run.txt 2>/dev/null || echo "не запускався"; echo '```'
+            echo "### Рекомендації по тестах (LLM + скіл test-design)"
+            cat recommendations.md 2>/dev/null || echo "не запускався"; echo
+            if ls docs/*.design.json > /dev/null 2>&1; then
+              echo "_Тест-дизайн (JSON + HTML покриття) — артефакт \`test-design\` у [прогоні](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})._"
+            fi
           } > comment.md
           gh pr comment ${{ github.event.pull_request.number }} --body-file comment.md

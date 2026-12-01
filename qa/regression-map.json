@@ -1,1 +1,27 @@
-
+{
+  "app/api/v1/auth/login/route.ts": ["02 Auth & session"],
+  "app/api/v1/auth/logout/route.ts": ["02 Auth & session"],
+  "app/api/v1/auth/me/route.ts": ["02 Auth & session"],
+  "app/api/v1/operators/route.ts": ["03 Operators"],
+  "app/api/v1/operators/[id]/route.ts": ["03 Operators"],
+  "app/api/v1/pilots/route.ts": ["04 Pilots"],
+  "app/api/v1/pilots/[id]/route.ts": ["04 Pilots"],
+  "app/api/v1/aircraft/route.ts": ["05 Aircraft"],
+  "app/api/v1/aircraft/[id]/route.ts": ["05 Aircraft"],
+  "app/api/v1/zones/route.ts": ["06 Zones"],
+  "app/api/v1/zones/[code]/route.ts": ["06 Zones"],
+  "app/api/v1/flight-requests/route.ts": ["07 Flight requests — create, read, list"],
+  "app/api/v1/flight-requests/[id]/route.ts": ["07 Flight requests — create, read, list"],
+  "app/api/v1/flight-requests/[id]/validate/route.ts": ["08 Flight requests — validate & submit"],
+  "app/api/v1/flight-requests/[id]/submit/route.ts": ["08 Flight requests — validate & submit"],
+  "app/api/v1/flight-requests/[id]/approve/route.ts": ["09 Reviewer — approve & reject"],
+  "app/api/v1/flight-requests/[id]/reject/route.ts": ["09 Reviewer — approve & reject"],
+  "app/api/v1/flight-requests/[id]/cancel/route.ts": ["12 Flight requests — cancel"],
+  "lib/gates/pipeline.ts": ["08 Flight requests — validate & submit"],
+  "lib/gates/pilot-gate.ts": ["08 Flight requests — validate & submit"],
+  "lib/gates/aircraft-gate.ts": ["08 Flight requests — validate & submit"],
+  "lib/gates/zone-gate.ts": ["08 Flight requests — validate & submit"],
+  "lib/gates/time-window-gate.ts": ["08 Flight requests — validate & submit"],
+  "lib/state-machine.ts": ["08 Flight requests — validate & submit", "09 Reviewer — approve & reject", "12 Flight requests — cancel"],
+  "lib/auth.ts": ["02 Auth & session", "10 Reviewer — cross-operator reads", "11 Unauthenticated access", "13 Cross-operator access"]
+}
